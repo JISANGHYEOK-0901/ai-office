@@ -81,11 +81,13 @@ const accountBrowser = {
     return context;
   },
 };
+const openedTerminals = [];
 const check = (name, interaction, fn) => {
   fn(); report.checks.push({ name, interaction, passed: true });
 };
 try {
-  server = await startServer({ root, port: 0, quiet: true, env, connectionBase, browserOptions: { browser: accountBrowser, channel: null } });
+  // 터미널 AI는 실제 터미널을 띄우지 않고 연 실행 파일만 기록한다(macOS 실행 파일 기준, CI의 Linux에서도 같은 화면 흐름)
+  server = await startServer({ root, port: 0, quiet: true, env, connectionBase, browserOptions: { browser: accountBrowser, channel: null }, platform: 'darwin', openTerminal: (file) => openedTerminals.push(file) });
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   page.on('pageerror', (error) => report.consoleErrors.push(error.message));
@@ -131,6 +133,41 @@ try {
   };
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('#chiefModel')?.options.length > 3 && document.querySelector('[data-select="chiefModel"]'));
+  // 터미널 AI: 메뉴 펼침·위치·키보드·닫기, Claude 열기 요청(데스크톱·좁은 화면)
+  const terminalMenu = page.getByRole('menu', { name: '터미널 AI' });
+  for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.locator('#terminalBtn').click();
+    await terminalMenu.waitFor();
+    const termButton = await page.locator('#terminalBtn').boundingBox(), termBox = await terminalMenu.boundingBox();
+    const firstFocused = await page.evaluate(() => document.activeElement?.dataset.engine);
+    check(`터미널 AI 메뉴가 버튼 아래·화면 안에 표시(${viewport.width}px)`, 'click', () => {
+      assert.ok(termButton && termBox);
+      assert.ok(termBox.x >= 0 && termBox.x + termBox.width <= viewport.width + 1, JSON.stringify(termBox));
+      assert.ok(Math.abs(termBox.y - termButton.y - termButton.height) <= 10);
+      assert.equal(firstFocused, 'claude');
+    });
+    await shot(`terminal-menu-${viewport.width}.png`);
+    await page.keyboard.press('ArrowDown');
+    const nextFocused = await page.evaluate(() => document.activeElement?.dataset.engine);
+    await page.keyboard.press('Escape');
+    const closed = await terminalMenu.isHidden(), backFocus = await page.evaluate(() => document.activeElement?.id);
+    check(`터미널 AI 메뉴 화살표 이동·Escape 닫기(${viewport.width}px)`, 'keyboard', () => {
+      assert.equal(nextFocused, 'codex');
+      assert.equal(closed, true);
+      assert.equal(backFocus, 'terminalBtn');
+    });
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator('#terminalBtn').click();
+  await terminalMenu.getByRole('menuitem', { name: 'Claude 열기' }).click();
+  await page.getByText('Claude 터미널을 열었어요').waitFor();
+  const menuClosed = await terminalMenu.isHidden();
+  check('터미널 AI: Claude 열기는 launch/claude.command를 열고 메뉴를 닫는다', 'click', () => {
+    assert.equal(openedTerminals.length, 1);
+    assert.ok(openedTerminals[0].replaceAll('\\', '/').endsWith('launch/claude.command'), openedTerminals[0]);
+    assert.equal(menuClosed, true);
+  });
   await trigger('chiefModel').click();
   await geometry('chiefModel'); await shot('desktop-model-open.png'); await page.keyboard.press('Escape');
   await choose('chiefModel', 'gpt-6-astra');

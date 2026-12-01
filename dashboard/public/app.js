@@ -785,6 +785,7 @@ function renderChiefSettings() {
   $('clearHistoryBtn').disabled = S.demo || !S.runs.some((run) => !['running', 'queued'].includes(run.status)) && !S.tasks.some((task) => task.status === 'done');
   $('connectionsBtn').disabled = S.demo;
   $('connectionsBtn').textContent = S.connectionStatus.needsLogin ? `계정 재연결 ${S.connectionStatus.needsLogin}` : '계정 연결';
+  renderTerminalMenu();
   $('modeBadge').textContent = { codex: 'Codex', claude: 'Claude', mixed: 'Claude + Codex', none: 'AI 로그인 확인' }[S.mode] || S.mode;
   if (chiefSaving) return;
   const chief = S.settings.chief;
@@ -3221,6 +3222,56 @@ async function openFolder(taskId) {
   } catch (e) { toast(e.message, { type: 'error' }); }
 }
 
+// ───── 터미널 AI(프로그램 폴더에서 claude·codex를 OS 기본 터미널로 연다) ─────
+function terminalItems() {
+  return [...$('terminalList').querySelectorAll('[role="menuitem"]:not(:disabled)')];
+}
+
+function setTerminalMenu(open) {
+  const list = $('terminalList');
+  list.hidden = !open;
+  $('terminalBtn').setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  // 버튼 오른쪽 끝에 맞추되 좁은 화면에서도 화면 밖으로 나가지 않게 한다
+  const rect = $('terminalBtn').getBoundingClientRect();
+  const width = list.offsetWidth;
+  list.style.left = `${Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))}px`;
+  list.style.top = `${rect.bottom + 6}px`;
+  terminalItems()[0]?.focus();
+}
+
+function renderTerminalMenu() {
+  $('terminalBtn').disabled = S.demo;
+  for (const item of $('terminalList').querySelectorAll('[data-engine]')) {
+    const missing = S.tools[item.dataset.engine]?.installed === false;
+    item.disabled = missing;
+    item.title = missing ? `${item.dataset.engine}가 설치되어 있지 않습니다(GUIDE.html 3장).` : '';
+  }
+}
+
+function terminalMenuKeys(ev) {
+  if ($('terminalList').hidden) return;
+  if (ev.key === 'Escape') {
+    ev.stopPropagation();
+    setTerminalMenu(false);
+    $('terminalBtn').focus();
+  } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    ev.preventDefault();
+    const items = terminalItems();
+    if (!items.length) return;
+    const at = items.indexOf(document.activeElement);
+    items[(at + (ev.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+  }
+}
+
+async function openTerminalAi(engine) {
+  setTerminalMenu(false);
+  try {
+    await api('POST', '/api/terminal/open', { engine });
+    toast(`${engine === 'codex' ? 'Codex' : 'Claude'} 터미널을 열었어요. 새로 열린 탭(또는 창)에서 말로 시키면 됩니다.`);
+  } catch (e) { toast(e.message, { type: 'error' }); }
+}
+
 // ───── 업무 예약(1회·N회·매일) ─────
 const monthDay = (date) => date ? `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일` : '';
 const kstDate = (value) => new Date(Date.parse(value) + 9 * 3600e3).toISOString().slice(0, 10);
@@ -3575,6 +3626,16 @@ function init() {
   $('drawerClose').addEventListener('click', () => closeDrawer());
   $('themeToggle').addEventListener('click', () => setTheme(ui.theme === 'neon' ? 'pastel' : 'neon'));
   $('addDeptBtn').addEventListener('click', () => openDeptDialog());
+  $('terminalBtn').addEventListener('click', () => setTerminalMenu($('terminalList').hidden));
+  $('terminalList').addEventListener('click', (ev) => {
+    const item = ev.target.closest('[data-engine]');
+    if (item && !item.disabled) openTerminalAi(item.dataset.engine);
+  });
+  $('terminalMenu').addEventListener('keydown', terminalMenuKeys);
+  document.addEventListener('click', (ev) => { if (!$('terminalList').hidden && !$('terminalMenu').contains(ev.target)) setTerminalMenu(false); });
+  // 고정 위치 메뉴라 화면 크기가 바뀌거나 스크롤하면 닫는다(메뉴 안 스크롤은 제외)
+  window.addEventListener('resize', () => { if (!$('terminalList').hidden) setTerminalMenu(false); });
+  document.addEventListener('scroll', (ev) => { if (!$('terminalList').hidden && !$('terminalList').contains(ev.target)) setTerminalMenu(false); }, true);
   $('companyBtn').addEventListener('click', openCompany);
   $('connectionsBtn').addEventListener('click', openConnections);
   $('schedulesBtn').addEventListener('click', openSchedules);

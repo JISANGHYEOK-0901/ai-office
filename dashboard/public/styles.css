@@ -243,6 +243,21 @@ code { font-family: var(--mono); font-size: .86em; padding: 1px 5px; border-radi
 .conn { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .conn[data-state="live"] i { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+/* 위치(left·top)는 열 때 화면 안으로 계산한다(app.js setTerminalMenu) */
+.menu-list {
+  position: fixed; z-index: 1000;
+  display: grid; gap: 2px; width: max-content; min-width: 200px; max-width: min(280px, 90vw); padding: 5px;
+  color: var(--text); background: var(--panel-2); border: var(--border);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow);
+}
+.menu-list[hidden] { display: none; }
+.menu-list [role="menuitem"] {
+  min-height: 36px; padding: 8px 10px; border: 0; border-radius: 4px;
+  color: var(--text); background: transparent; font: 13px/1.5 var(--font); text-align: left; cursor: pointer;
+}
+.menu-list [role="menuitem"]:hover, .menu-list [role="menuitem"]:focus-visible { background: var(--panel-3); outline: 1px solid var(--line-strong); }
+.menu-list [role="menuitem"]:disabled { opacity: .5; cursor: default; }
+.menu-note { margin: 4px 10px 6px; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .conn[data-state="retry"] { color: var(--danger); }
 .conn[data-state="retry"] i { background: var(--danger); animation: blink 1s steps(2) infinite; }
 .theme-icon { width: 12px; height: 12px; border-radius: 50%; background: linear-gradient(90deg, #34f5c5 50%, #ff8fc0 50%); border: 1px solid var(--line-strong); }

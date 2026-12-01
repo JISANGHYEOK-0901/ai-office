@@ -39,6 +39,7 @@ import { quickCandidates } from '../lib/quick.mjs';
 import { createJudge } from '../lib/ai-judge.mjs';
 import { ensureVault } from '../lib/vault.mjs';
 import { UPLOAD_MAX_BYTES, saveUpload } from '../lib/uploads.mjs';
+import { TERMINAL_ENGINES, defaultOpenTerminal, launcherPath } from '../lib/terminal.mjs';
 import { buildState } from './state.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -311,6 +312,8 @@ export async function startServer({
   connectionBase = undefined, browserOptions = {},
   scheduleNow = Date.now,
   openFolder = defaultOpenFolder, // "폴더 열기" 실행 함수(테스트에서 실제 탐색기를 띄우지 않도록 바꿔 넣는다)
+  openTerminal = defaultOpenTerminal, // "터미널 AI" 실행 파일을 여는 함수(테스트에서 실제 터미널을 띄우지 않도록 바꿔 넣는다)
+  platform = process.platform, // 터미널 AI 실행 파일 선택(.command/.cmd)과 지원 여부(테스트에서 바꿔 넣는다)
 } = {}) {
   if (!root) ({ path: root, source: workspaceSource } = resolveWorkspace({ env, program }));
   root = resolve(root);
@@ -1252,6 +1255,23 @@ export async function startServer({
     return { ok: true };
   }
 
+  // 상단 "터미널 AI": 프로그램 폴더에서 claude·codex를 연다(launch/ 실행 파일). Windows 터미널이 있으면 AI Office 창의 새 탭으로 연다
+  function openTerminalAi(body) {
+    if (demo) throw new HttpError(409, '데모 모드에서는 터미널을 열지 않습니다.');
+    const engine = body?.engine;
+    if (!TERMINAL_ENGINES.includes(engine)) throw new HttpError(400, 'engine은 claude 또는 codex여야 합니다.');
+    const file = launcherPath(engine, { program, platform });
+    if (!file) throw new HttpError(501, '이 운영체제에서는 터미널 AI 열기를 지원하지 않습니다(macOS·Windows만). 터미널에서 프로그램 폴더로 이동해 실행하세요.');
+    if (tools[engine]?.installed === false) throw new HttpError(409, `${engine}가 설치되어 있지 않습니다. GUIDE.html 3장대로 설치한 뒤 다시 눌러 주세요.`);
+    if (!existsSync(file)) throw new HttpError(500, `실행 파일이 없습니다: ${relative(program, file)}. 프로그램을 최신으로 받아 주세요.`);
+    try {
+      openTerminal(file, { engine });
+    } catch (err) {
+      throw new HttpError(500, `터미널을 열지 못했습니다: ${err.message}`);
+    }
+    return { ok: true, engine };
+  }
+
   function openOutputFolder(id, { final = false } = {}) {
     if (!id) throw new HttpError(400, '업무 id 형식이 올바르지 않습니다(예: 2026-10-29/slug).');
     let dir;
@@ -1494,6 +1514,7 @@ export async function startServer({
     }
     if (resource === 'reviews' && method === 'POST' && parts.length === 2) return sendJson(res, 202, await startReview(body));
     if (resource === 'workspace' && id === 'open' && method === 'POST' && parts.length === 3) return sendJson(res, 200, openWorkspaceFolder());
+    if (resource === 'terminal' && id === 'open' && method === 'POST' && parts.length === 3) return sendJson(res, 200, openTerminalAi(body));
     if (resource === 'company' && method === 'PUT' && parts.length === 2) return sendJson(res, 200, await putCompany(body));
     if (resource === 'connections') {
       if (demo) throw new HttpError(409, '데모에서는 계정을 연결하지 않습니다.');

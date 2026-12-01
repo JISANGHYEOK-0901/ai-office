@@ -62,7 +62,7 @@ test('macOS 실행 파일: 프로그램 폴더에서 엔진을 실행하고, 바
   const bin = tmp(t, 'office-term-bin-');
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "FAKE-CLAUDE $PWD"\n');
   chmodSync(join(bin, 'claude'), 0o755);
-  const link = join(tmp(t, 'office-term-desk-'), 'AI Office 터미널 (Claude).command');
+  const link = join(tmp(t, 'office-term-desk-'), `${shortcutName('claude')}.command`);
   symlinkSync(join(REPO, 'launch', 'claude.command'), link);
   const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin`, SHELL: '/usr/bin/true' };
   for (const file of [join(REPO, 'launch', 'claude.command'), link]) {
@@ -127,6 +127,7 @@ test('macShortcut: 링크를 만들고, 같은 링크는 그대로, 다른 파�
 });
 
 test('windowsShortcut: 경로·이름은 환경변수로만 넘기고, 바로 가기를 만든 뒤 같은 대상이면 그대로 둔다', (t) => {
+  for (const engine of TERMINAL_ENGINES) assert.ok(/^[\x20-\x7e]+$/.test(shortcutName(engine)), 'WScript는 코드 페이지 밖 문자가 든 이름을 저장하지 못한다');
   assert.ok(WINDOWS_SHORTCUT_SCRIPT.includes('$env:AIO_TARGET') && WINDOWS_SHORTCUT_SCRIPT.includes('$env:AIO_NAME'));
   assert.ok(!WINDOWS_SHORTCUT_SCRIPT.includes('AI Office'), '값을 스크립트에 끼워 넣지 않는다');
   assert.ok(WINDOWS_SHORTCUT_SCRIPT.includes('$env:AIO_TAB_ARGS'), 'Windows 터미널이 있으면 탭으로 여는 인자를 쓴다');

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 바탕화면에 "AI Office 터미널 (Claude/Codex)" 아이콘을 만든다. 누르면 프로그램 폴더에서 claude·codex가 열린다(IntelliJ 불필요).
+// 바탕화면에 "AI Office Claude"·"AI Office Codex" 아이콘을 만든다. 누르면 프로그램 폴더에서 claude·codex가 열린다(IntelliJ 불필요).
 // Windows 터미널이 있으면 대시보드 버튼처럼 AI Office 창 하나에 탭으로 모인다.
 // 사용법: node scripts/shortcut.mjs [--engine claude|codex] [--force]
 //   기본: 설치된 엔진마다 하나씩. 같은 이름의 다른 파일이 있으면 두고 알린다(--force로 바꾼다).

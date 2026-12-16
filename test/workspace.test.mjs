@@ -15,7 +15,7 @@ import {
   LOCAL_CONFIG, WORKSPACE_MARKER, WorkspaceError, defaultWorkspace, kstDate, legacyItems, programRoot, resolveWorkspace, saveLocalWorkspace,
 } from '../lib/paths.mjs';
 import { GENERATED_MANIFEST, buildWorkspaceSettings, ensureWorkspace, shimFile, syncWorkspace, workspaceFiles } from '../lib/workspace.mjs';
-import { decideRepoGuard, shellWriteTarget } from '../lib/chief-guard.mjs';
+import { PLANNING_RULES_ASK_MESSAGE, PLANNING_RULES_DENY_MESSAGE, decidePlanningRulesGuard, decideRepoGuard, shellWriteTarget } from '../lib/chief-guard.mjs';
 import { MigrateError, migrateLegacy, planMigration } from '../lib/migrate.mjs';
 import { runDoctor } from '../lib/doctor.mjs';
 import { SERVER_LOCK, acquireServerLock, runningServer } from '../lib/server-lock.mjs';
@@ -766,4 +766,45 @@ test('.gitignore: .office-local.json과 .office-migrated-*/는 Git에서 제외�
   for (const f of [LOCAL_CONFIG, '.office-migrated-2026-10-29/org/roster.json']) {
     assert.equal(spawnSync('git', ['check-ignore', '-q', '--', f], { cwd: REPO }).status, 0, f);
   }
+});
+
+// ---- 기획 규칙 보호(1차 방어선) ----
+
+test('decidePlanningRulesGuard: 기획 규칙 쓰기는 사람 세션이면 확인(ask), 대시보드 실행 AI면 거부, 다른 파일·읽기는 판정하지 않는다', () => {
+  const program = '/Users/kim/ai office';
+  const opts = { program, platform: 'linux', home: '/Users/kim' };
+  const pre = (tool, toolInput, cwd = program) => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput, cwd });
+  const ask = { decision: 'ask', reason: PLANNING_RULES_ASK_MESSAGE };
+  assert.deepEqual(decidePlanningRulesGuard(pre('Edit', { file_path: 'lib/planning-rules.mjs' }), opts), ask);
+  assert.deepEqual(decidePlanningRulesGuard(pre('Write', { file_path: '/Users/kim/ai office/lib/planning-rules.mjs' }, '/tmp'), opts), ask);
+  assert.deepEqual(decidePlanningRulesGuard(pre('MultiEdit', { file_path: '~/ai office/lib/planning-rules.mjs' }, '/tmp'), opts), ask);
+  assert.deepEqual(decidePlanningRulesGuard(pre('Edit', { file_path: 'lib/planning-rules.mjs' }), { ...opts, automated: true }), { decision: 'deny', reason: PLANNING_RULES_DENY_MESSAGE });
+  assert.match(PLANNING_RULES_ASK_MESSAGE, /AI 오케스트레이션 기능 자체가 깨질 수 있습니다\. 정말 수정하시겠습니까\?/);
+  for (const command of ['echo x > lib/planning-rules.mjs', "sed -i '' 's/a/b/' lib/planning-rules.mjs", 'cp /tmp/x lib/planning-rules.mjs', 'cd lib && rm planning-rules.mjs', `node -e "require('fs').writeFileSync('${program}/lib/planning-rules.mjs','')"`]) {
+    assert.deepEqual(decidePlanningRulesGuard(pre('Bash', { command }), opts), ask, command);
+  }
+  assert.equal(decidePlanningRulesGuard(pre('Edit', { file_path: 'lib/plan.mjs' }), opts), null);
+  assert.equal(decidePlanningRulesGuard(pre('Edit', { file_path: 'lib/planning-rules.mjs.bak' }), opts), null);
+  assert.equal(decidePlanningRulesGuard(pre('Read', { file_path: 'lib/planning-rules.mjs' }), opts), null);
+  for (const command of ['cat lib/planning-rules.mjs', 'git add lib/planning-rules.mjs && git commit -m x', 'cp lib/planning-rules.mjs /tmp/x', 'npm test']) {
+    assert.equal(decidePlanningRulesGuard(pre('Bash', { command }), opts), null, command);
+  }
+  assert.equal(decidePlanningRulesGuard({ ...pre('Edit', { file_path: 'lib/planning-rules.mjs' }), hook_event_name: 'PostToolUse' }, opts), null);
+  const win = { program: 'C:\\Users\\kim\\ai-office', platform: 'win32', home: 'C:\\Users\\kim' };
+  assert.deepEqual(decidePlanningRulesGuard(pre('Edit', { file_path: 'c:\\users\\KIM\\ai-office\\LIB\\planning-rules.mjs' }, 'C:\\'), win), ask, 'Windows 대소문자 차이');
+  assert.deepEqual(decidePlanningRulesGuard(pre('PowerShell', { command: 'Set-Content -Path lib\\planning-rules.mjs -Value x' }, win.program), win), ask);
+});
+
+test('훅: 레포 개발 세션에서 기획 규칙을 고치려 하면 확인 창(ask), 대시보드 실행 AI면 거부, 다른 파일은 무출력', () => {
+  const hook = join(REPO, 'hooks', 'chief-guard.mjs');
+  const input = (file) => ({ session_id: 's-rules', hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: file }, cwd: REPO });
+  const human = { CLAUDE_PROJECT_DIR: REPO, OFFICE_AI_RUN: '', OFFICE_ORCHESTRATOR_CHILD: '' };
+  let res = runHook(hook, input(join(REPO, 'lib', 'planning-rules.mjs')), human);
+  assert.equal(res.status, 0);
+  assert.deepEqual(JSON.parse(res.stdout).hookSpecificOutput, { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: PLANNING_RULES_ASK_MESSAGE });
+  res = runHook(hook, input('lib/planning-rules.mjs'), { ...human, OFFICE_AI_RUN: '1' });
+  assert.equal(JSON.parse(res.stdout).hookSpecificOutput.permissionDecision, 'deny');
+  res = runHook(hook, input(join(REPO, 'lib', 'plan.mjs')), human);
+  assert.equal(res.status, 0);
+  assert.equal(res.stdout, '');
 });

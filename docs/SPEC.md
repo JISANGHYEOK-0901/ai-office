@@ -528,6 +528,13 @@ AI 판단이 넓어져도 모든 경로가 같은 규칙을 거친다. 규칙 �
 - Write·Edit·MultiEdit·NotebookEdit 대상이 레포 안이면 거부한다(실제 경로 비교).
 - Bash·PowerShell은 리다이렉션 대상, rm·mv·touch·tee·sed -i·Set-Content·Remove-Item 등의 인자, cp·ln 등의 대상, `cd`·`git -C` 뒤 git 쓰기, 파일 쓰기 API와 레포 경로가 함께 보이는 인라인 스크립트를 최선 노력으로 거부한다. 한계는 README에 적는다.
 
+### 기획 규칙 보호(`decidePlanningRulesGuard`)
+
+- `lib/planning-rules.mjs`(프로그램 고정 기획 규칙)는 계획·작업·최종 검토 지시가 함께 읽으므로 1차 방어선으로 쓰기를 가로챈다. 레포에서 연 개발 세션도 대상이다.
+- 사람이 있는 Claude 세션은 PreToolUse `ask`로 "수정하면 AI 오케스트레이션 기능 자체가 깨질 수 있습니다. 정말 수정하시겠습니까?"를 띄우고, 대표가 승인하면 진행한다. 대시보드가 실행한 AI(`OFFICE_AI_RUN`·`OFFICE_CHIEF_RUN`·`OFFICE_ORCHESTRATOR_CHILD`)는 답할 사람이 없으므로 거부한다.
+- 판정 범위는 파일 도구 대상 경로와 `shellWriteTarget`의 최선 노력 판정이다. 작업 공간 세션은 앞의 레포 보호가 먼저 거부한다.
+- 한계: 편집기 직접 수정, git으로 받은 변경, Codex 세션(Claude 훅 미적용)은 막지 않는다. Codex는 AGENTS.md의 같은 확인 절차를 따른다. 읽기 전용 파일 속성은 git이 기록하지 않고 Windows에서 pull을 막을 수 있어 쓰지 않는다.
+
 ### 개인정보·비밀값 기록
 
 - 원문 프롬프트 전체, 도구 입력 전문, 도구 응답은 이벤트에 저장하지 않는다.

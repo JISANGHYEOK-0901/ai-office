@@ -146,6 +146,8 @@ test/                     node:test
 4. 역할 지침: 직원 `instructions`.
 
 - `.md` 산출물 이름은 report·summary·findings·analysis로 시작하지 않는다. Claude Code가 서브에이전트의 이런 파일 쓰기를 거부하기 때문이다. 팀장 부서 보고서는 `<부서id>/dept-report.md`다.
+- 업무 지시에 담긴 산출물 형식·작성 기준은 그 업무에만 반영하는 1회성 지시다. 공통 머리말 근무 규칙과 AGENTS.md 공통 금지 사항에 넣는다. 스킬·지침·규칙 파일·조직 설정·메모리에 저장하지 않고, "앞으로도" 요청은 보고의 "확인 필요"에 규칙 반영 제안으로 남긴다.
+- Claude 자동 메모리는 끈다(`.claude/settings.json`의 `autoMemoryEnabled: false`). 작업 공간 설정은 이 파일을 복사해 만들므로 레포와 작업 공간 세션 모두에 적용된다. 사용자 전역 설정은 바꾸지 않는다.
 
 ### 직원 모델 정책
 

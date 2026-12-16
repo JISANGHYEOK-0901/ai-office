@@ -127,6 +127,7 @@ test('workspace 설정: 훅은 프로그램 레포 훅 절대경로의 exec 형�
   for (const c of cases) {
     const settings = JSON.parse(c.text);
     assert.deepEqual(settings.permissions, repoSettings.permissions);
+    assert.equal(settings.autoMemoryEnabled, false, '레포와 작업 공간 모두 자동 메모리를 끈다');
     assert.deepEqual(Object.keys(settings.hooks), Object.keys(repoSettings.hooks));
     for (const ev of HOOK_EVENTS) {
       const want = repoSettings.hooks[ev].flatMap((g) => g.hooks).map((h) => c.P.join(c.program, 'hooks', h.args[0].split('/').pop()));

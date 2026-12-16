@@ -355,7 +355,7 @@ export function createRunner({ root, onChange, judge = null, maxConcurrent = 4, 
       const reg = registerRunTask(id, agentId, prompt, spec.engine);
       if (reg) {
         taskId = reg.taskId;
-        spec.input = `${prompt}\n\n[저장 위치] 이 작업의 산출물은 이 폴더에 저장하세요: ${reg.rel} (업무 id: ${reg.taskId})`;
+        spec.input = `${spec.input ?? prompt}\n\n[저장 위치] 이 작업의 산출물은 이 폴더에 저장하세요: ${reg.rel} (업무 id: ${reg.taskId})`;
       }
     }
     if (controlled) { spec.orchestration = true; activateTask(taskId); }

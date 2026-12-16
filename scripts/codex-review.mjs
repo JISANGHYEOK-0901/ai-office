@@ -6,6 +6,7 @@
 //        --reviewers 에는 직원 id(verify-1) 또는 직무 key(fact-checker)를 쓴다
 //        [--model <slug>] [--effort low|medium|high|xhigh|max|ultra] [--dry-run]
 // 모델 우선순위: OFFICE_CODEX_MODEL/OFFICE_CODEX_EFFORT 환경변수 > --model/--effort > 검증실 부서 codexModel/codexEffort > gpt-6.1-sol / max
+import { PLANNING_BRIEF } from '../lib/planning-rules.mjs';
 import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -81,6 +82,7 @@ export function buildPrompt(reviewer, targetRel, request = '') {
     '',
     '## 공통 검토 기준',
     REVIEW_RULES,
+    PLANNING_BRIEF,
     ...(targetRel ? ['', '## 검토 대상', `작업 공간 기준 경로: ${targetRel}`] : []),
     ...(request ? ['', '## 요청', request] : []),
     '',

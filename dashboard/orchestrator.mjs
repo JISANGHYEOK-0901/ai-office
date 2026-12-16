@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { PLANNING_BRIEF } from '../lib/planning-rules.mjs';
 import { loadOrg, writeFileAtomic } from '../lib/org.mjs';
 import { buildOrgMap } from '../lib/orgmap.mjs';
 import { validatePlan, compactPlan, normalizePlanInputs } from '../lib/plan.mjs';
@@ -25,15 +26,6 @@ import { judgeAnswer } from '../lib/intent.mjs';
 import { CONNECTION_PROVIDERS, allowedServiceUrl, serviceProvider } from '../lib/connections.mjs';
 import { ASIDE_CONNECTION, agentEngine, asideInstalled, asidePublishPrompt, fallbackEngine } from '../lib/aside.mjs';
 import { LOGIN_WAIT_MS } from '../lib/browser-session.mjs';
-
-const PLANNING_BRIEF = [
-  '기획안의 내용을 설계·보완·평가할 때 요청 범위에서 해당하는 항목을 점검하세요. 단순 수집·편집·서식 수정은 제외하고 대표가 지정한 자료·조사 범위를 지키세요.',
-  '사업 관점: 누구의 어떤 문제를 풀며 성공을 무엇으로 측정할지, 대안 및 범위·우선순위, 수익·비용·운영 인력과 일정의 전제, 고객 안내·정책·법적 검토가 필요한 지점을 확인하세요.',
-  '개발 관점: 주요 흐름과 예외상황의 기대 동작, 데이터·권한·개인정보, 기존 기능·외부 연동 의존성, 성능과 장애 복구, 테스트·배포·되돌리기 조건 중 실행 가능성을 좌우하는 것을 확인하세요.',
-  '핵심 판단에 사용한 레퍼런스는 원문 위치, 뒷받침하는 내용, 적용할 부분과 한계를 연결하세요. 근거가 없으면 가정이나 미확인으로 표시하세요. 요구사항과 실행안의 정합성을 대조하세요. 예산·출시일과 개발·운영 소요가 충돌하면 양쪽 근거, 영향과 선택지를 적으세요.',
-  '기획안의 미결사항에는 열린 질문, 상태(사실 확인 필요·결정 필요·임시 가정), 영향과 막히는 후속 작업, 선택지와 권장안·이유, 다음 행동과 담당 역할, 언제까지 확인할지를 적으세요. 담당자 이름·날짜가 정해지지 않았으면 역할·결정이 필요한 단계로 표시하세요.',
-  '앞 단계의 미결사항을 이어받아 근거나 승인으로 해결된 항목은 결정과 근거를 기록하고, 나머지는 열린 상태로 넘기세요. 확인 가능한 사실은 지정 범위에서 먼저 조사하세요. 임시 가정에 의존하는 부분을 표시하고 독립 작업은 진행하세요.',
-].join('\n');
 
 // 외부 작업·전문 검토가 없는 업무의 최종 검토 재작업 한도
 const MAX_REVIEW_REWORK = 1;

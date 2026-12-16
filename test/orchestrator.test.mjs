@@ -153,7 +153,7 @@ test('기획안의 계획·작성·최종 검토에 같은 점검 기준을 전�
   assert.equal(result.status, 'done');
   for (const kind of ['plan', 'a', 'review']) {
     const { input } = f.calls.find((call) => call.kind === kind);
-    for (const criterion of ['예외상황', '레퍼런스', '정합성', '사업 관점', '개발 관점', '미결사항', '담당 역할']) assert.ok(input.includes(criterion), kind + ': ' + criterion);
+    for (const criterion of ['예외상황', '레퍼런스', '정합성', '사업 관점', '개발 관점', '미결사항', '담당 역할', '고려 사유와 근거', 'DB·API·관리자 화면']) assert.ok(input.includes(criterion), kind + ': ' + criterion);
   }
   assert.match(f.calls.find((call) => call.kind === 'progress').input, /미결사항과 남은 단계의 의존성/);
   assert.match(f.calls.find((call) => call.kind === 'review').input, /미결사항을 최종본과 대조/);

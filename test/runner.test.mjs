@@ -204,6 +204,20 @@ test('동시 4개 초과는 queued, 끝나면 순서대로 실행, 대기 중 �
   assert.equal(calls.length, 5, '취소된 실행은 시작하지 않는다');
 });
 
+test('Codex 실행 직원에게 직접 지시해도 저장 위치와 고정 기획 규칙을 함께 전달한다', async () => {
+  const org = structuredClone(ORG);
+  org.departments.find((dept) => dept.id === 'verify').codexRole = 'exec';
+  const root = makeRoot(org);
+  const { calls, spawnImpl } = fakeSpawner();
+  const runner = createRunner({ root, spawnImpl });
+  runner.start({ agentId: 'verify-1', prompt: '쿠폰 기능을 정의해 줘' });
+  await tick();
+  assert.match(calls[0].child.input, /DB·API·관리자 화면에서 직접 바꾸거나/);
+  assert.match(calls[0].child.input, /쿠폰 기능을 정의해 줘[\s\S]*저장 위치/);
+  calls[0].child.finish(0);
+  await waitFor(() => runner.list()[0].status === 'done');
+});
+
 test('codex 엔진 직원: codex exec --json -s read-only, 기본 모델·강도, 지침+요청은 stdin, 이벤트 기록', async () => {
   const root = makeRoot(ORG);
   const { calls, spawnImpl } = fakeSpawner();

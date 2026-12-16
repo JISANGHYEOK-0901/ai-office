@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // PreToolUse 훅: 업무가 연결된 메인 세션(비서실장)이 직접 실무 도구를 쓰거나 근무중이 아닌 직원을 부르면 거부한다.
 // 작업 공간에서 실행 중이면(데이터 위치가 프로그램 레포와 다르면) 모든 에이전트의 프로그램 레포 쓰기도 거부한다.
+// 기획 규칙 파일(lib/planning-rules.mjs) 쓰기는 모든 세션에서 위험을 안내하고 확인을 받는다(대시보드 실행 AI는 거부).
 // 거부할 때만 stdout에 Claude Code PreToolUse 결정 JSON을 쓴다
 //   {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"…"}}
 // (공식 문서 https://code.claude.com/docs/en/hooks 확인, 2026-10-29: deny 사유는 Claude에게 전달되고, JSON은 종료 코드 0과 함께 쓴다)
@@ -63,6 +64,14 @@ async function main() {
     if (repo) return deny(repo.reason);
   }
 
+  // 기획 규칙 보호: 레포 개발 세션도 포함한다. 사람이 있는 세션은 위험 안내 후 확인을 받고, 대시보드가 실행한 AI는 거부한다
+  {
+    const { decidePlanningRulesGuard } = await import('../lib/chief-guard.mjs');
+    const { insideOfficeRun } = await import('../lib/dashboard-access.mjs');
+    const rules = decidePlanningRulesGuard(input, { program: HERE_ROOT, automated: insideOfficeRun() });
+    if (rules) return rules.decision === 'ask' ? ask(rules.reason) : deny(rules.reason);
+  }
+
   // 카페 공식 API 세팅 보호: 작업 공간 세션과 직원은 앱 키 저장·연결 명령을 쓰지 못한다
   {
     const { decideSetupGuard } = await import('../lib/chief-guard.mjs');
@@ -95,6 +104,16 @@ async function main() {
   });
   if (!decision) return null;
   return deny(decision.reason);
+}
+
+function ask(reason) {
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'ask',
+      permissionDecisionReason: reason,
+    },
+  };
 }
 
 function deny(reason) {

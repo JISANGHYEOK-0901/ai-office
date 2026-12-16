@@ -1,3 +1,4 @@
+import { PLANNING_BRIEF } from '../lib/planning-rules.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -153,10 +154,17 @@ test('기획안의 계획·작성·최종 검토에 같은 점검 기준을 전�
   assert.equal(result.status, 'done');
   for (const kind of ['plan', 'a', 'review']) {
     const { input } = f.calls.find((call) => call.kind === kind);
-    for (const criterion of ['예외상황', '레퍼런스', '정합성', '사업 관점', '개발 관점', '미결사항', '담당 역할', '고려 사유와 근거', 'DB·API·관리자 화면']) assert.ok(input.includes(criterion), kind + ': ' + criterion);
+    assert.ok(input.includes(PLANNING_BRIEF), kind);
   }
+  for (const criterion of ['고위험', '인수 기준', '화면 고유의 설명', '최종 결정권자', '관리자 운영 방안', '롤백 판단 조건', '「확정」과 버전']) {
+    assert.ok(PLANNING_BRIEF.includes(criterion), criterion);
+  }
+  const plan = f.calls.find((call) => call.kind === 'plan').input;
+  assert.match(plan, /review.criteria에서는 해당 단계 id와 done/);
   assert.match(f.calls.find((call) => call.kind === 'progress').input, /미결사항과 남은 단계의 의존성/);
-  assert.match(f.calls.find((call) => call.kind === 'review').input, /미결사항을 최종본과 대조/);
+  const review = f.calls.find((call) => call.kind === 'review').input;
+  assert.match(review, /미결사항을 최종본과 대조/);
+  assert.match(review, /누락된 기능과 보완할 시나리오/);
 });
 
 test('Claude가 가능하면 계획·실무는 Claude, 저장된 Codex는 검토만 실행한다', async (t) => {

@@ -147,6 +147,18 @@ function fixture(t, options = {}) {
     restart: () => { runner = createRunner({ root, spawnImpl }); } };
 }
 
+test('기획안의 계획·작성·최종 검토에 같은 점검 기준을 전달한다', async (t) => {
+  const f = fixture(t);
+  const result = await f.final(f.runner.start({ prompt: '쿠폰 사용 정책 기획안을 작성해 줘' }));
+  assert.equal(result.status, 'done');
+  for (const kind of ['plan', 'a', 'review']) {
+    const { input } = f.calls.find((call) => call.kind === kind);
+    for (const criterion of ['예외상황', '레퍼런스', '정합성', '사업 관점', '개발 관점', '미결사항', '담당 역할']) assert.ok(input.includes(criterion), kind + ': ' + criterion);
+  }
+  assert.match(f.calls.find((call) => call.kind === 'progress').input, /미결사항과 남은 단계의 의존성/);
+  assert.match(f.calls.find((call) => call.kind === 'review').input, /미결사항을 최종본과 대조/);
+});
+
 test('Claude가 가능하면 계획·실무는 Claude, 저장된 Codex는 검토만 실행한다', async (t) => {
   const tools = { claude: { installed: true, loggedIn: true }, codex: { installed: true, loggedIn: true } };
   const f = fixture(t, { allClaude: true, tools });

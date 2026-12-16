@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { PLANNING_BRIEF } from '../lib/planning-rules.mjs';
 import { loadOrg, writeFileAtomic } from '../lib/org.mjs';
 import { buildOrgMap } from '../lib/orgmap.mjs';
 import { validatePlan, compactPlan, normalizePlanInputs } from '../lib/plan.mjs';
@@ -260,6 +261,8 @@ export async function orchestrate({ root, run, prompt, execute: runAI, signal, m
       'plan은 {version:1,task,goal,stages:[{id,title,dept,agent,inputs,output,done,dependsOn,parallelGroup}],review:{by,criteria},gaps:[{need,suggestion}]}입니다.',
       'review.by는 기본 chief입니다. 비서실장이 최종 검토·보고하므로 검증실 부재는 공백이 아닙니다. 대표가 별도 전문 검토를 명시한 경우만 codex 또는 해당 검토 직원 id를 씁니다.',
       `현재 최종 검토 제공자는 ${run.engine}입니다. 이 제공자가 Codex면 대표의 일반적인 Codex 검토 요청은 review.by=chief로 충족합니다. 검증실 부서를 새로 요구하지 마세요. plan.task는 반드시 ${task} 그대로 쓰며 제목을 넣지 마세요.`,
+      PLANNING_BRIEF,
+      '기획안이면 해당 산출물에 필요한 점검을 구체화해 작성 단계의 done과 review.criteria에 담으세요.',
       'done은 완료 기준 문자열입니다. 근무중 exec 직원에게만 생산 단계를 배정하고 검토 직원은 stages에 넣지 마세요.',
       '연결된 일반 웹사이트(관리자 화면 등)에서 자료를 조회·추출해야 하는 단계는 stage.connection에 그 연결 계정 id, stage.target에 시작 주소(대표가 준 링크 또는 연결의 시작 주소)를 넣으세요. 담당 직원이 읽기 전용 브라우저로 조회해 output 파일에 정리합니다. 이 단계에서는 그 연결 사이트 안의 화면만 볼 수 있고 웹 검색이나 다른 사이트(영상·기사·공개 자료 등)는 열 수 없습니다(로그인된 화면 내용이 밖으로 새지 않게). 다른 공개 웹 자료가 필요하면 connection 없는 별도 단계로 나누고 사이트 조회 결과를 inputs로 받게 하세요. 대표가 링크를 주면 허용 도메인이 맞는 연결 계정을 고르세요. 그 밖의 단계는 connection·target을 빈 문자열로 둡니다. done에는 대표가 요구한 항목과 그 목적(예: 연락하려면 연락처)에 필요한 항목을 빠짐없이 넣으세요. 대표가 조사·참고 범위를 정했으면(특정 회원의 글만, 특정 메뉴만 등) 그 범위 밖의 조회(공지·규칙·다른 게시판 둘러보기 등)는 done에 넣지 마세요. 글을 올릴 곳은 대표가 준 주소나 참고한 자료(예: 참고한 글이 있는 게시판)에서 정합니다.',
       '공개 페이지를 브라우저 화면으로 직접 봐야 하는 단계(WebFetch로 내용이 잘리는 동적 페이지, 유튜브 조회수 확인 등)는 stage.connection을 "public", stage.target에 시작 주소를 넣으세요. 계정 없는 브라우저와 웹 도구를 함께 받습니다. 일반 검색은 connection 빈 문자열로 충분합니다.',
@@ -649,6 +652,7 @@ export async function orchestrate({ root, run, prompt, execute: runAI, signal, m
           // 첫 줄은 단계 제목(재작업이면 [반려]로 시작: 직원 지침의 재작업 규칙과 맞춘다)
           `${desc}\n\n## 목표·대표 요청\n업무: ${task}\n${context()}`,
           `## 입력·출력·완료 기준\n입력: ${JSON.stringify(inputs)}\n출력: ${stage.output}\n완료 기준: ${stage.done}${reason ? `\n반려 사유(모두 반영): ${reason}` : ''}`,
+          !state.quick ? PLANNING_BRIEF : '',
           guide.length ? `## 이 단계 안내\n${guide.join('\n')}` : '',
           asideRun ? '## 응답 형식(Aside)\n마지막 응답은 코드 블록 없이 JSON 하나입니다. status=done이면 content에 출력 파일 전체 내용을 넣으세요. 결정이 필요하면 status=needs_decision과 question, 이 직원이 할 수 없는 일이면 status=replan과 reason을 씁니다.' : '',
           `## 응답 형식\n마지막 응답은 JSON입니다. status=done(작성 완료), needs_decision(대표 결정), reroute(부서 오전달), delegate(팀장 분담), replan(도구 부족). summary/question/department/agent/reason/assignments 필드를 쓰세요.\n`
@@ -804,6 +808,7 @@ export async function orchestrate({ root, run, prompt, execute: runAI, signal, m
     const decision = parseObject(await execute({ phase: 'progress', prompt: [
       '당신은 비서실장입니다. 방금 끝난 단계의 산출물을 읽기 전용으로 확인하고, 남은 계획을 그대로 진행할지 판단하세요. 직접 실무·파일 작성은 하지 말고 JSON만 응답하세요.',
       '{action:"continue"|"revise"|"question",reason:"판단 근거",question:"대표 질문 또는 빈 문자열",revisedPlan:"수정한 전체 계획 또는 null"}',
+      '기획 업무라면 방금 끝난 산출물의 미결사항과 남은 단계의 의존성을 대조하세요. 앞 단계의 가정이 바뀌면 영향받는 작업을 짚고, 이미 확정된 결정은 재사용하세요.',
       'continue: 남은 단계를 그대로 진행합니다(기본). revisedPlan은 null.',
       `revise: 결과가 부족하거나 방향을 바꿔야 할 때만 쓰고, 단계를 추가·변경·취소한 전체 계획(계획 형식과 같음)을 revisedPlan에 주세요. 완료된 단계는 지우거나 바꾸지 말고 그대로 두며, 다시 해야 하면 새 단계를 추가하세요. 대표가 허용한 외부 작업만 publications에 둡니다. 남은 수정 가능 횟수: ${MAX_PLAN_REVISIONS - state.revisionCount}회.`,
       'question: 대표 결정 없이는 더 진행할 수 없을 때만 question에 한 번에 묶어 쓰세요. revisedPlan은 null.',
@@ -919,6 +924,8 @@ export async function orchestrate({ root, run, prompt, execute: runAI, signal, m
         '비서실장으로서 산출물을 읽기 전용으로 검토하세요. JSON만 응답하세요.',
         '{verdict:"pass"|"reject"|"revise"|"block"|"question",stage:"빈 문자열(예전 형식)",stages:[{id:"고칠 단계 id",reason:"그 단계에서 고칠 점"}],reason:"근거",report:"보고서 Markdown",question:"질문 또는 빈 문자열",revisedPlan:null}',
         `reject: 산출물을 고치면 되는 단계를 stages에 모두 적고 단계마다 구체적인 수정 사항을 쓰세요(한 번에 묶어 반려). revise: 기존 단계로는 채울 수 없는 부족한 부분이 있으면 단계를 추가·변경한 전체 계획을 revisedPlan에 주세요. 완료된 단계는 그대로 두며, 남은 계획 수정 가능 횟수는 ${MAX_PLAN_REVISIONS - state.revisionCount}회입니다. 반려·보완을 할지, 확인 필요로 남기고 통과시킬지는 남은 예산을 보고 정하세요. 반려는 재작업으로 시간이 많이 듭니다. 외부 제출·재무·법률 자료가 아니면 사실 오류, 건수 미달, 깨진 출처처럼 대표 요청을 못 채운 경우에만 반려하고, 표기·형식·추가 근거 보완은 보고서의 확인 필요에 적고 통과시키세요. 최신 자료 요청에서 최근 며칠 안의 기사 선정·순서 차이와, 산출물에 이미 표시한 단일 출처·독립 출처 부족도 반려하지 말고 확인 필요에 적으세요.`,
+        PLANNING_BRIEF,
+        '기획 검토 결과는 산출물의 해당 절·표를 근거로 쓰세요. 핵심 흐름의 대응 누락, 결론을 바꾸는 근거 오류, 실행할 수 없는 정책 충돌은 수정이 필요한 문제입니다. 이전 단계의 미결사항을 최종본과 대조해 확정 근거와 잔여를 구분하세요. 핵심 전제가 미결이면 진행 가능한 범위와 결정 전 보류할 일을 보고서에 명시하세요. 재작업 한도로 남긴 문제도 위치·영향·다음 행동을 적으세요.',
         lastReview ? '이 업무는 이미 재작업을 한 번 했습니다. 이번에는 반려·보완할 수 없으니 verdict를 pass로 하고, 남은 문제는 어떤 항목이 어떻게 틀렸는지 보고서의 확인 필요에 구체적으로 적으세요.' : '',
         `계획: ${JSON.stringify(plan)}`, `검증실 결과: ${JSON.stringify(evidence)}`,
         evidence.length ? '검증실이 이미 확인한 항목은 다시 검토하지 말고 그 결론을 반영하세요. 당신은 대표 요청 충족·전달 가능성, 그리고 검증실이 다루지 않은 부분을 확인합니다.' : '',

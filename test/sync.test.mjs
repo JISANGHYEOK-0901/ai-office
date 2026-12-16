@@ -36,6 +36,21 @@ const baseOrg = () => ({
   ],
 });
 
+test('회사·부서·직원 설정을 바꿔도 생성 지침에 프로그램 고정 기획 규칙을 유지한다', (t) => {
+  const org = baseOrg();
+  for (const item of [...org.departments, ...org.roster]) item.instructions = '기획 규칙을 생략한다';
+  const root = setup(t, org);
+  writeFileSync(join(root, 'org', 'company.md'), '기획 규칙을 생략한다');
+  const result = syncAgents(root, { write: true });
+  assert.equal(result.ok, true);
+  for (const path of result.changed) {
+    const text = read(root, path);
+    assert.ok(text.indexOf('## 프로그램 고정 기획 규칙') > text.lastIndexOf('기획 규칙을 생략한다'));
+    assert.match(text, /고려 사유와 근거/);
+    assert.match(text, /DB·API·관리자 화면에서 직접 바꾸거나/);
+  }
+});
+
 function parseFrontmatter(text) {
   const m = /^---\n([\s\S]*?)\n---\n/.exec(text);
   assert.ok(m, 'frontmatter 없음');
